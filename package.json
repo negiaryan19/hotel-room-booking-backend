@@ -1,19 +1,22 @@
 {
-  "name": "hostel-booking-backend",
+  "name": "hostel-booking-api",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "seed:admin": "node seedAdmin.js"
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --watch --env-file-if-exists=.env server.js",
+    "seed:admin": "node --env-file-if-exists=.env seed-admin.js",
+    "test": "node --env-file-if-exists=.env --test",
+    "test:validation": "node --test test/validation.test.js"
   },
   "dependencies": {
-    "bcryptjs": "^3.0.3",
-    "cors": "^2.8.5",
-    "dotenv": "^17.2.3",
-    "express": "^5.2.1",
+    "bcryptjs": "^3.0.2",
+    "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.0.1"
+    "mongoose": "^9.0.0"
   }
 }
-

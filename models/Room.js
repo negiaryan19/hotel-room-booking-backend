@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
 
-const roomSchema = new mongoose.Schema({
-  roomNumber: { type: String, required: true, unique: true, trim: true },
-  roomType: { type: String, required: true, enum: ['Single', 'Double', 'Triple', 'Dormitory'] },
-  capacity: { type: Number, required: true, min: 1 },
+const schema = new mongoose.Schema({
+  roomNumber: { type: String, required: true, trim: true, unique: true },
+  roomType: { type: String, required: true, trim: true },
+  capacity: { type: Number, required: true, min: 1, validate: Number.isInteger },
   price: { type: Number, required: true, min: 0 },
-  isAvailable: { type: Boolean, default: true }
-}, { timestamps: true });
+  isAvailable: { type: Boolean, default: true },
+  bookingVersion: { type: Number, default: 0, select: false }
+});
 
-export default mongoose.model('Room', roomSchema);
-
+export default mongoose.model('Room', schema);

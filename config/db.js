@@ -1,12 +1,6 @@
 import mongoose from 'mongoose';
 
-export default async function connectDB() {
-  try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log('MongoDB connected');
-  } catch (error) {
-    console.error('MongoDB connection failed:', error.message);
-    process.exit(1);
-  }
+export function connectDB(uri = process.env.MONGODB_URI, options = {}) {
+  if (!uri) throw new Error('Set MONGODB_URI before starting.');
+  return mongoose.connect(uri, { serverSelectionTimeoutMS: 5000, ...options });
 }
-
