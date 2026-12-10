@@ -80,6 +80,49 @@ const findUserById = sqlite.prepare(`
   WHERE id = ?
 `);
 
+const findUserPublicByIdStmt = sqlite.prepare(`
+  SELECT id, id AS _id, name, email, role, created_at AS createdAt
+  FROM users
+  WHERE id = ?
+`);
+
+const listUsersStmt = sqlite.prepare(`
+  SELECT id, id AS _id, name, email, role, created_at AS createdAt
+  FROM users
+  ORDER BY created_at DESC, rowid DESC
+`);
+
+const countAdminsStmt = sqlite.prepare(`
+  SELECT COUNT(*) AS count
+  FROM users
+  WHERE role = 'admin'
+`);
+
+const updateUserWithPasswordStmt = sqlite.prepare(`
+  UPDATE users
+  SET name = ?, email = ?, password = ?, role = ?
+  WHERE id = ?
+`);
+
+const updateUserWithoutPasswordStmt = sqlite.prepare(`
+  UPDATE users
+  SET name = ?, email = ?, role = ?
+  WHERE id = ?
+`);
+
+const deleteUserStmt = sqlite.prepare(`
+  DELETE FROM users
+  WHERE id = ?
+`);
+
+const activeUserBookingStmt = sqlite.prepare(`
+  SELECT 1
+  FROM bookings
+  WHERE user_id = ?
+    AND (status = 'pending' OR (status = 'approved' AND check_out > ?))
+  LIMIT 1
+`);
+
 const listAvailableRoomsStmt = sqlite.prepare(`
   SELECT id AS _id, room_number AS roomNumber, room_type AS roomType,
          capacity, price, is_available AS isAvailable
@@ -134,6 +177,28 @@ const overlapBookingStmt = sqlite.prepare(`
     AND check_in < ?
     AND check_out > ?
   LIMIT 1
+`);
+
+const overlapBookingExcludingStmt = sqlite.prepare(`
+  SELECT 1
+  FROM bookings
+  WHERE id != ?
+    AND room_id = ?
+    AND status IN ('pending', 'approved')
+    AND check_in < ?
+    AND check_out > ?
+  LIMIT 1
+`);
+
+const updateBookingStmt = sqlite.prepare(`
+  UPDATE bookings
+  SET room_id = ?, room_number = ?, check_in = ?, check_out = ?
+  WHERE id = ?
+`);
+
+const deleteBookingStmt = sqlite.prepare(`
+  DELETE FROM bookings
+  WHERE id = ?
 `);
 
 const insertBookingStmt = sqlite.prepare(`
@@ -261,7 +326,53 @@ export function createSqliteUser(user) {
     if (isUniqueConstraintError(error)) fail(409, 'That email is already registered.');
     throw error;
   }
-  return user;
+  return findUserPublicByIdStmt.get(user.id);
+}
+
+export function listSqliteUsers() {
+  return listUsersStmt.all();
+}
+
+export function findSqliteUserPublicById(id) {
+  return findUserPublicByIdStmt.get(id) || null;
+}
+
+export function updateSqliteUser(id, { name, email, passwordHash, role }) {
+  return withTransaction(() => {
+    const existing = findUserById.get(id);
+    if (!existing) return null;
+    const nextRole = role || existing.role;
+    if (existing.role === 'admin' && nextRole !== 'admin' && countAdminsStmt.get().count <= 1) {
+      fail(409, 'At least one admin account must remain.');
+    }
+    try {
+      if (passwordHash) {
+        updateUserWithPasswordStmt.run(name, email, passwordHash, nextRole, id);
+      } else {
+        updateUserWithoutPasswordStmt.run(name, email, nextRole, id);
+      }
+    } catch (error) {
+      if (isUniqueConstraintError(error)) fail(409, 'That email is already registered.');
+      throw error;
+    }
+    return findUserPublicByIdStmt.get(id);
+  });
+}
+
+export function deleteSqliteUser(id, todayDate) {
+  const todayIso = new Date(todayDate).toISOString();
+  return withTransaction(() => {
+    const existing = findUserById.get(id);
+    if (!existing) return null;
+    if (existing.role === 'admin' && countAdminsStmt.get().count <= 1) {
+      fail(409, 'At least one admin account must remain.');
+    }
+    if (activeUserBookingStmt.get(id, todayIso)) {
+      fail(409, 'Resolve pending and upcoming or active approved bookings before deleting this account.');
+    }
+    deleteUserStmt.run(id);
+    return existing;
+  });
 }
 
 export function listSqliteRooms(includeUnavailable = false) {
@@ -370,5 +481,34 @@ export function cancelSqliteBooking(id, userId) {
       fail(409, 'Only pending or approved bookings can be cancelled.');
     }
     return findRawBookingStmt.get(id);
+  });
+}
+
+export function updateSqliteBooking(id, userId, { roomId, checkIn, checkOut }) {
+  const checkInIso = checkIn.toISOString();
+  const checkOutIso = checkOut.toISOString();
+
+  return withTransaction(() => {
+    const existing = findRawBookingStmt.get(id);
+    if (!existing || existing.userId !== userId) fail(404, 'Booking not found.');
+    if (existing.status !== 'pending') fail(409, 'Only pending bookings can be updated.');
+    const targetRoomId = roomId || existing.roomId;
+    const room = findSqliteRoom(targetRoomId);
+    if (!room) fail(404, 'Room not found.');
+    if (!room.isAvailable) fail(409, 'This room is currently unavailable.');
+    if (overlapBookingExcludingStmt.get(id, targetRoomId, checkOutIso, checkInIso)) {
+      fail(409, 'This room already has a booking for those dates.');
+    }
+    updateBookingStmt.run(targetRoomId, room.roomNumber, checkInIso, checkOutIso, id);
+    return normalizeBooking(findAnyBookingStmt.get(id));
+  });
+}
+
+export function deleteSqliteBooking(id) {
+  return withTransaction(() => {
+    const existing = findRawBookingStmt.get(id);
+    if (!existing) return null;
+    deleteBookingStmt.run(id);
+    return existing;
   });
 }

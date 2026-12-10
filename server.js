@@ -11,6 +11,7 @@ import Booking from './models/Booking.js';
 import auth from './routes/auth.js';
 import rooms from './routes/rooms.js';
 import bookings from './routes/bookings.js';
+import users from './routes/users.js';
 import { logger, errorHandler, fail } from './middleware/http.js';
 
 export const app = express();
@@ -54,6 +55,7 @@ function apiInfo(req, res) {
     endpoints: {
       health: '/api/health',
       auth: '/api/auth',
+      users: '/api/users',
       rooms: '/api/rooms',
       bookings: '/api/bookings'
     }
@@ -68,6 +70,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', auth);
+app.use('/api/users', users);
 app.use('/api/rooms', rooms);
 app.use('/api/bookings', bookings);
 if (process.argv.includes('--serve-ui')) {

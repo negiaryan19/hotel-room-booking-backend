@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bookingFields, campusDate, credentials, registration, roomFields } from '../middleware/validate.js';
+import {
+  bookingFields, bookingUpdateFields, campusDate, credentials, registration, roomFields,
+  userCreateFields, userUpdateFields
+} from '../middleware/validate.js';
 import { validId } from '../middleware/http.js';
 
 const roomId = '507f1f77bcf86cd799439011';
@@ -46,4 +49,22 @@ test('booking date validation rejects invalid calendars, past dates and reversed
   const req = { body: good };
   bookingFields(req, null, ignore);
   assert.equal(req.bookingDates.checkIn.getTime(), today.getTime());
+
+  const updateReq = { body: { checkIn: campusDate(), checkOut: tomorrow } };
+  bookingUpdateFields(updateReq, null, ignore);
+  assert.equal(updateReq.bookingDates.checkIn.getTime(), today.getTime());
+  assert.throws(() => bookingUpdateFields({ body: { roomId: 'bad', checkIn: campusDate(), checkOut: tomorrow } }, null, ignore), invalid);
+});
+
+test('user create and update validation checks name, email, role and optional password', () => {
+  const validUser = { name: 'Admin User', email: 'admin@example.test', password: 'valid-demo-password', role: 'admin' };
+  assert.throws(() => userCreateFields({ body: { ...validUser, role: 'superadmin' } }, null, ignore), invalid);
+  assert.throws(() => userCreateFields({ body: { ...validUser, password: 'short' } }, null, ignore), invalid);
+  userCreateFields({ body: validUser }, null, () => assert.ok(true));
+
+  assert.throws(() => userUpdateFields({ body: { name: 'A', email: 'bad', password: '' } }, null, ignore), invalid);
+  assert.throws(() => userUpdateFields({ body: { name: 'A', email: 'a@b.com', password: 'short' } }, null, ignore), invalid);
+  let called = false;
+  userUpdateFields({ body: { name: 'A', email: 'a@b.com', password: '' } }, null, () => { called = true; });
+  assert.ok(called);
 });

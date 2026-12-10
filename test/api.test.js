@@ -109,6 +109,9 @@ test('Hostel booking API against MongoDB', async t => {
     booking = await call('POST', '/bookings', 201, studentAuth.token, { ...dates, status: 'approved', userId: otherAuth.user.id });
     assert.equal(booking.status, 'pending');
     assert.equal(booking.userId, studentAuth.user.id);
+    const updatedBooking = await call('PUT', '/bookings/' + booking._id, 200, studentAuth.token, { checkIn: day(2), checkOut: day(5) });
+    assert.equal(updatedBooking.checkIn.slice(0, 10), day(2));
+    assert.equal((await call('PUT', '/bookings/' + booking._id, 200, studentAuth.token, dates)).checkIn.slice(0, 10), day(3));
     await call('POST', '/bookings', 409, otherAuth.token, { ...dates, checkIn: day(4), checkOut: day(6) });
     rejected = await call('POST', '/bookings', 201, otherAuth.token, { ...dates, checkIn: day(5), checkOut: day(7) });
     const raceDates = { ...dates, checkIn: day(8), checkOut: day(9) };
@@ -148,5 +151,31 @@ test('Hostel booking API against MongoDB', async t => {
     const history = await call('GET', path, 200, studentAuth.token);
     assert.equal(history.roomId, null);
     assert.equal(history.roomNumber, info.roomNumber);
+
+    await call('DELETE', path, 204, adminAuth.token);
+    await call('GET', path, 404, studentAuth.token);
+
+    const me = await call('GET', '/users/me', 200, studentAuth.token);
+    assert.equal(me.email, student.email);
+    const updatedMe = await call('PUT', '/users/me', 200, studentAuth.token, {
+      name: 'Student One Updated',
+      email: student.email
+    });
+    assert.equal(updatedMe.user.name, 'Student One Updated');
+    await call('GET', '/users', 403, studentAuth.token);
+    const createdUser = await call('POST', '/users', 201, adminAuth.token, {
+      name: 'Managed User',
+      email: 'managed-mongo@example.test',
+      password,
+      role: 'student'
+    });
+    assert.equal((await call('PUT', '/users/' + createdUser._id, 200, adminAuth.token, {
+      name: 'Managed User Edited',
+      email: 'managed-mongo@example.test',
+      role: 'admin'
+    })).role, 'admin');
+    await call('DELETE', '/users/' + createdUser._id, 204, adminAuth.token);
+    await call('DELETE', '/users/me', 409, adminAuth.token);
+    await call('DELETE', '/users/me', 204, otherAuth.token);
   });
 });

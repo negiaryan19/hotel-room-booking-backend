@@ -118,9 +118,17 @@ test('Hostel booking API against SQLite fallback', async t => {
   assert.equal((await call('GET', '/bookings/' + booking._id, 200, authOne.token)).roomId.roomNumber, '101');
   await call('GET', '/bookings/' + booking._id, 404, authTwo.token);
 
+  const updatedDates = await call('PUT', '/bookings/' + booking._id, 200, authOne.token, {
+    roomId: room101._id,
+    checkIn: day(1),
+    checkOut: day(3)
+  });
+  assert.equal(updatedDates.checkIn.slice(0, 10), day(1));
+
   await call('PATCH', '/bookings/' + booking._id + '/status', 403, authOne.token, { status: 'approved' });
   const approved = await call('PATCH', '/bookings/' + booking._id + '/status', 200, authAdmin.token, { status: 'approved' });
   assert.equal(approved.status, 'approved');
+  await call('PUT', '/bookings/' + booking._id, 409, authOne.token, { checkIn: day(2), checkOut: day(4) });
   await call('PATCH', '/bookings/' + booking._id + '/status', 409, authAdmin.token, { status: 'rejected' });
 
   const cancelled = await call('DELETE', '/bookings/' + booking._id, 200, authOne.token);
@@ -164,4 +172,35 @@ test('Hostel booking API against SQLite fallback', async t => {
   const history = await call('GET', '/bookings/' + customBooking._id, 200, authOne.token);
   assert.equal(history.roomId, null);
   assert.equal(history.roomNumber, '301');
+
+  await call('DELETE', '/bookings/' + customBooking._id, 204, authAdmin.token);
+  await call('GET', '/bookings/' + customBooking._id, 404, authOne.token);
+
+  const me = await call('GET', '/users/me', 200, authOne.token);
+  assert.equal(me.email, studentOne.email);
+  const updatedMe = await call('PUT', '/users/me', 200, authOne.token, {
+    name: 'Student One Updated',
+    email: studentOne.email
+  });
+  assert.equal(updatedMe.user.name, 'Student One Updated');
+
+  await call('GET', '/users', 403, authOne.token);
+  const usersList = await call('GET', '/users', 200, authAdmin.token);
+  assert.equal(usersList.length, 3);
+  const createdByAdmin = await call('POST', '/users', 201, authAdmin.token, {
+    name: 'Managed Student',
+    email: 'managed@example.test',
+    password,
+    role: 'student'
+  });
+  const editedByAdmin = await call('PUT', '/users/' + createdByAdmin._id, 200, authAdmin.token, {
+    name: 'Managed Admin',
+    email: 'managed@example.test',
+    role: 'admin'
+  });
+  assert.equal(editedByAdmin.role, 'admin');
+  await call('DELETE', '/users/' + createdByAdmin._id, 204, authAdmin.token);
+  await call('DELETE', '/users/me', 409, authAdmin.token);
+  await call('DELETE', '/users/me', 409, authOne.token);
+  await call('DELETE', '/users/me', 204, authTwo.token);
 });
