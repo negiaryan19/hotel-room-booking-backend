@@ -27,12 +27,18 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '32kb' }));
 app.get('/api/health', (req, res) => {
-  if (mongoose.connection.readyState !== 1) fail(503, 'Database unavailable.');
-  res.json({ status: 'ok' });
+  const database = mongoose.connection.readyState === 1 ? 'connected' : 'unavailable';
+  res.json({ status: 'ok', database });
 });
-app.use('/api/auth', auth);
-app.use('/api/rooms', rooms);
-app.use('/api/bookings', bookings);
+
+function requireDatabase(req, res, next) {
+  if (mongoose.connection.readyState !== 1) fail(503, 'Database unavailable.');
+  next();
+}
+
+app.use('/api/auth', requireDatabase, auth);
+app.use('/api/rooms', requireDatabase, rooms);
+app.use('/api/bookings', requireDatabase, bookings);
 if (process.argv.includes('--serve-ui')) {
   const directory = fileURLToPath(new URL('../frontend/dist/', import.meta.url));
   const index = join(directory, 'index.html');
@@ -47,15 +53,24 @@ if (process.argv.includes('--serve-ui')) {
 app.use((req, res) => fail(404, 'API route not found.'));
 app.use(errorHandler);
 
-async function start() {
+async function initializeDatabase() {
   try {
-    if ((process.env.JWT_SECRET || '').length < 32) throw new Error('Set JWT_SECRET to at least 32 characters.');
     await connectDB();
     const topology = await mongoose.connection.db.admin().command({ hello: 1 });
     if (!topology.setName && topology.msg !== 'isdbgrid') {
       throw new Error('Booking transactions require a MongoDB replica set or Atlas cluster.');
     }
     await Promise.all([User.init(), Room.init(), Booking.init()]);
+    console.log('Database connected.');
+  } catch (error) {
+    console.error('Database unavailable; API is running in degraded mode:', error.message);
+    await mongoose.disconnect();
+  }
+}
+
+async function start() {
+  try {
+    if ((process.env.JWT_SECRET || '').length < 32) throw new Error('Set JWT_SECRET to at least 32 characters.');
     const port = process.env.PORT || 5001;
     const server = app.listen(port, '0.0.0.0', () => console.log('API listening on port', port));
     server.on('error', async error => {
@@ -63,9 +78,9 @@ async function start() {
       await mongoose.disconnect();
       process.exitCode = 1;
     });
+    void initializeDatabase();
   } catch (error) {
     console.error('Could not start API:', error.message);
-    await mongoose.disconnect();
     process.exitCode = 1;
   }
 }
