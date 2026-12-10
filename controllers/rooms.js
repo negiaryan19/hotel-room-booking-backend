@@ -1,15 +1,22 @@
 import mongoose from 'mongoose';
 import Room from '../models/Room.js';
 import Booking from '../models/Booking.js';
+import { findSqliteRoom, listSqliteRooms } from '../config/sqlite.js';
 import { fail } from '../middleware/http.js';
 import { campusDate } from '../middleware/validate.js';
 
 export async function listRooms(req, res) {
+  if (Room.db.readyState !== 1) return res.json(listSqliteRooms());
   const filter = req.user?.role === 'admin' ? {} : { isAvailable: true };
   res.json(await Room.find(filter).sort({ roomNumber: 1 }));
 }
 
 export async function getRoom(req, res) {
+  if (Room.db.readyState !== 1) {
+    const room = findSqliteRoom(req.params.id);
+    if (!room) fail(404, 'Room not found.');
+    return res.json(room);
+  }
   const room = await Room.findById(req.params.id);
   if (!room || (!room.isAvailable && req.user?.role !== 'admin')) fail(404, 'Room not found.');
   res.json(room);

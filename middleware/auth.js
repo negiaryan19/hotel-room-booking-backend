@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { findSqliteUserById } from '../config/sqlite.js';
 import { fail, isObjectId } from './http.js';
 
 export async function authenticate(req, res, next) {
@@ -14,7 +15,9 @@ export async function authenticate(req, res, next) {
   if (!isObjectId(payload.sub)) {
     fail(401, 'Invalid session.');
   }
-  req.user = await User.findById(payload.sub);
+  req.user = User.db.readyState === 1
+    ? await User.findById(payload.sub)
+    : findSqliteUserById(payload.sub);
   if (!req.user) fail(401, 'This account no longer exists.');
   next();
 }

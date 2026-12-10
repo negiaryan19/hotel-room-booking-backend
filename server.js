@@ -55,7 +55,7 @@ function requireDatabase(req, res, next) {
 }
 
 app.use('/api/auth', auth);
-app.use('/api/rooms', requireDatabase, rooms);
+app.use('/api/rooms', rooms);
 app.use('/api/bookings', requireDatabase, bookings);
 if (process.argv.includes('--serve-ui')) {
   const directory = fileURLToPath(new URL('../frontend/dist/', import.meta.url));
