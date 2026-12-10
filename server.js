@@ -26,6 +26,24 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '32kb' }));
+
+function apiInfo(req, res) {
+  const database = mongoose.connection.readyState === 1 ? 'connected' : 'unavailable';
+  res.json({
+    name: 'Hotel Room Booking API',
+    status: 'online',
+    database,
+    endpoints: {
+      health: '/api/health',
+      auth: '/api/auth',
+      rooms: '/api/rooms',
+      bookings: '/api/bookings'
+    }
+  });
+}
+
+app.get('/', apiInfo);
+app.get('/api', apiInfo);
 app.get('/api/health', (req, res) => {
   const database = mongoose.connection.readyState === 1 ? 'connected' : 'unavailable';
   res.json({ status: 'ok', database });
