@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { connectDB } from './config/db.js';
+import { ensureSqliteAdmin } from './config/sqlite.js';
 import User from './models/User.js';
 import Room from './models/Room.js';
 import Booking from './models/Booking.js';
@@ -49,14 +50,9 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', database });
 });
 
-function requireDatabase(req, res, next) {
-  if (mongoose.connection.readyState !== 1) fail(503, 'Database unavailable.');
-  next();
-}
-
 app.use('/api/auth', auth);
 app.use('/api/rooms', rooms);
-app.use('/api/bookings', requireDatabase, bookings);
+app.use('/api/bookings', bookings);
 if (process.argv.includes('--serve-ui')) {
   const directory = fileURLToPath(new URL('../frontend/dist/', import.meta.url));
   const index = join(directory, 'index.html');
@@ -83,6 +79,7 @@ async function initializeDatabase() {
   } catch (error) {
     console.error('Database unavailable; API is running in degraded mode:', error.message);
     await mongoose.disconnect();
+    await ensureSqliteAdmin();
   }
 }
 

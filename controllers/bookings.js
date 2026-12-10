@@ -1,11 +1,17 @@
 import mongoose from 'mongoose';
 import Room from '../models/Room.js';
 import Booking from '../models/Booking.js';
+import {
+  cancelSqliteBooking, createSqliteBooking, findSqliteBooking, listSqliteBookings, updateSqliteBookingStatus
+} from '../config/sqlite.js';
 import { fail } from '../middleware/http.js';
 
 export async function createBooking(req, res) {
   const { roomId } = req.body;
   const { checkIn, checkOut } = req.bookingDates;
+  if (Booking.db.readyState !== 1) {
+    return res.status(201).json(createSqliteBooking({ userId: req.user.id, roomId, checkIn, checkOut }));
+  }
   const booking = await mongoose.connection.transaction(async session => {
     // Writing the room first makes simultaneous requests for it check dates in sequence.
     const room = await Room.findByIdAndUpdate(roomId, { $inc: { bookingVersion: 1 } }, { session });
@@ -30,10 +36,16 @@ function includeDetails(query) {
 }
 
 export async function listBookings(req, res) {
+  if (Booking.db.readyState !== 1) return res.json(listSqliteBookings(req.user));
   res.json(await includeDetails(Booking.find(visibleBookings(req.user)).sort({ createdAt: -1 })));
 }
 
 export async function getBooking(req, res) {
+  if (Booking.db.readyState !== 1) {
+    const booking = findSqliteBooking(req.params.id, req.user);
+    if (!booking) fail(404, 'Booking not found.');
+    return res.json(booking);
+  }
   const booking = await includeDetails(Booking.findOne({ _id: req.params.id, ...visibleBookings(req.user) }));
   if (!booking) fail(404, 'Booking not found.');
   res.json(booking);
@@ -42,6 +54,7 @@ export async function getBooking(req, res) {
 export async function updateStatus(req, res) {
   const { status } = req.body || {};
   if (!['approved', 'rejected'].includes(status)) fail(400, 'Choose approved or rejected.');
+  if (Booking.db.readyState !== 1) return res.json(updateSqliteBookingStatus(req.params.id, status));
   const booking = await Booking.findOneAndUpdate(
     { _id: req.params.id, status: 'pending' }, { status }, { new: true }
   );
@@ -53,6 +66,7 @@ export async function updateStatus(req, res) {
 }
 
 export async function cancelBooking(req, res) {
+  if (Booking.db.readyState !== 1) return res.json(cancelSqliteBooking(req.params.id, req.user.id));
   const filter = { _id: req.params.id, userId: req.user.id };
   const booking = await Booking.findOneAndUpdate(
     { ...filter, status: { $in: ['pending', 'approved'] } }, { status: 'cancelled' }, { new: true }
