@@ -54,7 +54,7 @@ function requireDatabase(req, res, next) {
   next();
 }
 
-app.use('/api/auth', requireDatabase, auth);
+app.use('/api/auth', auth);
 app.use('/api/rooms', requireDatabase, rooms);
 app.use('/api/bookings', requireDatabase, bookings);
 if (process.argv.includes('--serve-ui')) {
