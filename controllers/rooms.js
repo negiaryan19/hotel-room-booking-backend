@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { useSqliteStorage } from '../config/db.js';
 import Room from '../models/Room.js';
 import Booking from '../models/Booking.js';
 import {
@@ -9,13 +10,13 @@ import { campusDate } from '../middleware/validate.js';
 
 export async function listRooms(req, res) {
   const isAdmin = req.user?.role === 'admin';
-  if (Room.db.readyState !== 1) return res.json(listSqliteRooms(isAdmin));
+  if (useSqliteStorage()) return res.json(listSqliteRooms(isAdmin));
   const filter = isAdmin ? {} : { isAvailable: true };
   res.json(await Room.find(filter).sort({ roomNumber: 1 }));
 }
 
 export async function getRoom(req, res) {
-  if (Room.db.readyState !== 1) {
+  if (useSqliteStorage()) {
     const room = findSqliteRoom(req.params.id);
     if (!room || (!room.isAvailable && req.user?.role !== 'admin')) fail(404, 'Room not found.');
     return res.json(room);
@@ -31,25 +32,25 @@ function roomData(body) {
 }
 
 export async function createRoom(req, res) {
-  if (Room.db.readyState !== 1) return res.status(201).json(createSqliteRoom(roomData(req.body)));
+  if (useSqliteStorage()) return res.status(201).json(createSqliteRoom(roomData(req.body)));
   res.status(201).json(await Room.create(roomData(req.body)));
 }
 
 export async function updateRoom(req, res) {
-  if (Room.db.readyState !== 1) {
+  if (useSqliteStorage()) {
     const room = updateSqliteRoom(req.params.id, roomData(req.body));
     if (!room) fail(404, 'Room not found.');
     return res.json(room);
   }
   const room = await Room.findByIdAndUpdate(req.params.id, roomData(req.body), {
-    new: true, runValidators: true
+    returnDocument: 'after', runValidators: true
   });
   if (!room) fail(404, 'Room not found.');
   res.json(room);
 }
 
 export async function deleteRoom(req, res) {
-  if (Room.db.readyState !== 1) {
+  if (useSqliteStorage()) {
     const room = deleteSqliteRoom(req.params.id, campusDate());
     if (!room) fail(404, 'Room not found.');
     return res.status(204).end();

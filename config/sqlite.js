@@ -255,7 +255,12 @@ export function findSqliteUserById(id) {
 }
 
 export function createSqliteUser(user) {
-  insertUser.run(user.id, user.name, user.email, user.password, user.role);
+  try {
+    insertUser.run(user.id, user.name, user.email, user.password, user.role);
+  } catch (error) {
+    if (isUniqueConstraintError(error)) fail(409, 'That email is already registered.');
+    throw error;
+  }
   return user;
 }
 

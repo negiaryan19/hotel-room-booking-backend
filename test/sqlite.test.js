@@ -14,13 +14,15 @@ process.env.ADMIN_EMAIL = 'sqlite-admin@example.test';
 process.env.ADMIN_PASSWORD = 'AdminPassword123';
 
 const { app } = await import('../server.js');
-const { ensureSqliteAdmin } = await import('../config/sqlite.js');
+const { createSqliteUser, ensureSqliteAdmin } = await import('../config/sqlite.js');
 
 test('Hostel booking API against SQLite fallback', async t => {
+  process.env.FRONTEND_ORIGIN = 'https://hotel-inky-seven.vercel.app/, http://localhost:5173/';
   await ensureSqliteAdmin();
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
+    delete process.env.FRONTEND_ORIGIN;
     await new Promise(resolve => server.close(resolve));
     for (const suffix of ['', '-wal', '-shm']) {
       rmSync(sqlitePath + suffix, { force: true });
@@ -54,8 +56,20 @@ test('Hostel booking API against SQLite fallback', async t => {
   const health = await call('GET', '/health', 200);
   assert.deepEqual(health, { status: 'ok', database: 'unavailable' });
 
+  const corsCheck = await fetch('http://127.0.0.1:' + server.address().port + '/api', {
+    headers: { Origin: 'https://hotel-inky-seven.vercel.app' }
+  });
+  assert.equal(corsCheck.status, 200);
+  assert.equal(corsCheck.headers.get('access-control-allow-origin'), 'https://hotel-inky-seven.vercel.app');
+  assert.equal(corsCheck.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal((await corsCheck.json()).storage, 'sqlite');
+
   await call('POST', '/auth/register', 201, null, { ...studentOne, role: 'admin' });
   await call('POST', '/auth/register', 409, null, { ...studentOne, email: studentOne.email.toUpperCase() });
+  assert.throws(
+    () => createSqliteUser({ id: randomBytes(12).toString('hex'), name: 'Dup', email: studentOne.email, password: 'x', role: 'student' }),
+    { status: 409 }
+  );
   await call('POST', '/auth/register', 201, null, studentTwo);
 
   const authOne = await call('POST', '/auth/login', 200, null, studentOne);
